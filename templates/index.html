@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing URL Detector</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0d1117;
+            color: #e6edf3;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 16px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 36px;
+        }
+        .header h1 {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+        .header h1 span { color: #58a6ff; }
+        .header p { font-size: 13px; color: #8b949e; }
+
+        .card {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 16px;
+            padding: 28px;
+            width: 100%;
+            max-width: 680px;
+            margin-bottom: 20px;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .input-row input {
+            flex: 1;
+            padding: 13px 16px;
+            background: #0d1117;
+            border: 1.5px solid #30363d;
+            border-radius: 10px;
+            color: #e6edf3;
+            font-size: 14px;
+            outline: none;
+            font-family: 'Courier New', monospace;
+            transition: border 0.2s;
+        }
+        .input-row input:focus { border-color: #58a6ff; }
+        .input-row input::placeholder { color: #484f58; }
+
+        .scan-btn {
+            padding: 13px 24px;
+            background: #238636;
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+        .scan-btn:hover { background: #2ea043; }
+        .scan-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+
+        .examples {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .example-btn {
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 5px 10px;
+            font-size: 11px;
+            color: #8b949e;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            transition: all 0.2s;
+        }
+        .example-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+        /* ── Result ── */
+        .result { display: none; }
+
+        .verdict {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+        }
+        .verdict.phishing {
+            background: rgba(248, 81, 73, 0.1);
+            border: 1.5px solid #f85149;
+        }
+        .verdict.legitimate {
+            background: rgba(35, 134, 54, 0.1);
+            border: 1.5px solid #238636;
+        }
+        .verdict-icon { font-size: 36px; }
+        .verdict-label {
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: 1px;
+        }
+        .verdict.phishing  .verdict-label { color: #f85149; }
+        .verdict.legitimate .verdict-label { color: #3fb950; }
+        .verdict-url {
+            font-size: 11px;
+            color: #8b949e;
+            font-family: 'Courier New', monospace;
+            margin-top: 3px;
+            word-break: break-all;
+        }
+
+        /* ── Probability bars ── */
+        .prob-section { margin-bottom: 16px; }
+        .prob-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+        .prob-label .name { color: #8b949e; }
+        .prob-bar-bg {
+            background: #21262d;
+            border-radius: 4px;
+            height: 8px;
+            margin-bottom: 8px;
+            overflow: hidden;
+        }
+        .prob-bar {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.8s ease;
+        }
+        .prob-bar.phishing   { background: #f85149; }
+        .prob-bar.legitimate { background: #3fb950; }
+
+        /* ── Risk factors ── */
+        .section-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #8b949e;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+        .risk-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 8px 0;
+            border-bottom: 1px solid #21262d;
+            font-size: 13px;
+            color: #e6edf3;
+        }
+        .risk-item:last-child { border-bottom: none; }
+        .risk-icon { color: #f85149; flex-shrink: 0; }
+        .no-risk { font-size: 13px; color: #3fb950; }
+
+        /* ── Feature table ── */
+        .feat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .feat-item {
+            background: #21262d;
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .feat-name { font-size: 11px; color: #8b949e; margin-bottom: 3px; }
+        .feat-val  { font-size: 14px; font-weight: 700; color: #e6edf3; }
+
+        /* ── Loading ── */
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #8b949e;
+            font-size: 13px;
+        }
+        .spinner {
+            width: 24px;
+            height: 24px;
+            border: 2px solid #30363d;
+            border-top-color: #58a6ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Footer ── */
+        .footer {
+            font-size: 11px;
+            color: #484f58;
+            text-align: center;
+            margin-top: 8px;
+        }
+        .footer a { color: #58a6ff; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1> Phishing URL <span>Detector</span></h1>
+    <p>AI-powered URL analysis using Random Forest ML — Built by Murari Amara</p>
+</div>
+
+<!-- Input Card -->
+<div class="card">
+    <div class="input-row">
+        <input type="text" id="urlInput"
+               placeholder="https://example.com or paste any URL..."
+               autocomplete="off" autocorrect="off" spellcheck="false">
+        <button class="scan-btn" id="scanBtn" onclick="scanURL()">🔍 Scan</button>
+    </div>
+    <div class="examples">
+        <span style="font-size:11px;color:#484f58;padding:5px 0;">Try:</span>
+        <button class="example-btn" onclick="fillExample('https://www.google.com')">google.com ✅</button>
+        <button class="example-btn" onclick="fillExample('http://paypal-secure-login.verify-account.com/signin')">paypal phish ❌</button>
+        <button class="example-btn" onclick="fillExample('http://192.168.1.1/bank/login.php')">IP login ❌</button>
+        <button class="example-btn" onclick="fillExample('https://github.com/Murari911')">github.com ✅</button>
+    </div>
+</div>
+
+<!-- Loading -->
+<div class="loading" id="loading">
+    <div class="spinner"></div>
+    Analysing URL...
+</div>
+
+<!-- Result Card -->
+<div class="card result" id="result">
+
+    <!-- Verdict -->
+    <div class="verdict" id="verdict">
+        <div class="verdict-icon" id="verdictIcon"></div>
+        <div>
+            <div class="verdict-label" id="verdictLabel"></div>
+            <div class="verdict-url"  id="verdictUrl"></div>
+        </div>
+    </div>
+
+    <!-- Probability -->
+    <div class="prob-section">
+        <div class="section-title">CONFIDENCE</div>
+        <div class="prob-label">
+            <span class="name">Phishing Probability</span>
+            <span id="phishProb">0%</span>
+        </div>
+        <div class="prob-bar-bg">
+            <div class="prob-bar phishing" id="phishBar" style="width:0%"></div>
+        </div>
+        <div class="prob-label">
+            <span class="name">Legitimate Probability</span>
+            <span id="legitProb">0%</span>
+        </div>
+        <div class="prob-bar-bg">
+            <div class="prob-bar legitimate" id="legitBar" style="width:0%"></div>
+        </div>
+    </div>
+
+    <!-- Risk Factors -->
+    <div style="margin-bottom:16px;">
+        <div class="section-title">RISK FACTORS</div>
+        <div id="riskFactors"></div>
+    </div>
+
+    <!-- Feature Breakdown -->
+    <div>
+        <div class="section-title">URL ANALYSIS</div>
+        <div class="feat-grid" id="featGrid"></div>
+    </div>
+
+</div>
+
+<div class="footer">
+    Built by <a href="https://github.com/Murari911" target="_blank">Murari Amara</a>
+    &nbsp;·&nbsp; B.Tech Cyber Security, VIT-AP
+    
+</div>
+
+<script>
+    function fillExample(url) {
+        document.getElementById('urlInput').value = url;
+        scanURL();
+    }
+
+    async function scanURL() {
+        const url = document.getElementById('urlInput').value.trim();
+        if (!url) return;
+
+        // Show loading
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('result').style.display  = 'none';
+        document.getElementById('scanBtn').disabled = true;
+
+        try {
+            const response = await fetch('/predict', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ url })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+
+            displayResult(data);
+
+        } catch (err) {
+            alert('Error connecting to server. Make sure app.py is running.');
+        } finally {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('scanBtn').disabled = false;
+        }
+    }
+
+    function displayResult(data) {
+        const isPhishing = data.prediction === 1;
+
+        // Verdict
+        const verdict = document.getElementById('verdict');
+        verdict.className = 'verdict ' + (isPhishing ? 'phishing' : 'legitimate');
+        document.getElementById('verdictIcon').textContent  = isPhishing ? '⚠️' : '✅';
+        document.getElementById('verdictLabel').textContent = data.label;
+        document.getElementById('verdictUrl').textContent   = data.url;
+
+        // Probability bars
+        document.getElementById('phishProb').textContent   = data.phishing_prob + '%';
+        document.getElementById('legitProb').textContent   = data.legitimate_prob + '%';
+        document.getElementById('phishBar').style.width    = data.phishing_prob + '%';
+        document.getElementById('legitBar').style.width    = data.legitimate_prob + '%';
+
+        // Risk factors
+        const riskDiv = document.getElementById('riskFactors');
+        if (data.risk_factors.length === 0) {
+            riskDiv.innerHTML = '<div class="no-risk">✅ No obvious risk factors detected</div>';
+        } else {
+            riskDiv.innerHTML = data.risk_factors.map(r =>
+                `<div class="risk-item"><span class="risk-icon">⚠</span>${r}</div>`
+            ).join('');
+        }
+
+        // Feature breakdown
+        const featGrid = document.getElementById('featGrid');
+        featGrid.innerHTML = Object.entries(data.features).map(([k, v]) =>
+            `<div class="feat-item">
+                <div class="feat-name">${k}</div>
+                <div class="feat-val">${v}</div>
+            </div>`
+        ).join('');
+
+        document.getElementById('result').style.display = 'block';
+    }
+
+    // Enter key support
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('urlInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') scanURL();
+        });
+    });
+</script>
+
+</body>
+</html>
